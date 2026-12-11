@@ -18,6 +18,7 @@ import { ShareService } from "@/share/service";
 import { pendingFile, pendingText } from "../shared-file";
 import { WifiPrintModal } from "./WifiPrintModal";
 import { t } from "../i18n";
+import { dataUrlToBlob } from "../data-url";
 
 const shareService = new ShareService();
 
@@ -196,35 +197,34 @@ export function CreatorView() {
     document.body.removeChild(link);
   }, []);
 
-  const dataUrlToBlob = useCallback(async (): Promise<Blob | null> => {
+  // Decoded locally: a strict CSP blocks fetch() on data: URLs (REQ-REL-034).
+  const qrBlob = useCallback(async (): Promise<Blob | null> => {
     const dataUrl = qrDataUrl.value;
-    if (!dataUrl) return null;
-    const res = await fetch(dataUrl);
-    return res.blob();
+    return dataUrl ? dataUrlToBlob(dataUrl) : null;
   }, []);
 
   const handleShare = useCallback(async () => {
-    const blob = await dataUrlToBlob();
+    const blob = await qrBlob();
     if (!blob) return;
     const file = new File([blob], "qrcode.png", { type: "image/png" });
     await shareService.shareFile(file);
-  }, [dataUrlToBlob]);
+  }, [qrBlob]);
 
   const handleSendQR = useCallback(async () => {
-    const blob = await dataUrlToBlob();
+    const blob = await qrBlob();
     if (!blob) return;
     const buffer = await blob.arrayBuffer();
     pendingFile.value = { buffer, filename: "qrcode.png" };
     navigate("/send/qr");
-  }, [dataUrlToBlob]);
+  }, [qrBlob]);
 
   const handleSendWebRTC = useCallback(async () => {
-    const blob = await dataUrlToBlob();
+    const blob = await qrBlob();
     if (!blob) return;
     const buffer = await blob.arrayBuffer();
     pendingFile.value = { buffer, filename: "qrcode.png" };
     navigate("/send/webrtc");
-  }, [dataUrlToBlob]);
+  }, [qrBlob]);
 
   useEffect(() => {
     if (enableEncryption.value && encryptionPassword.value.trim() && inputText.value.trim()) {

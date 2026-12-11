@@ -34,3 +34,17 @@ build output can be served from any static host (GitHub Pages in production). Se
 - **Collaboration**: [Yjs](https://github.com/yjs/yjs) + y-protocols + y-indexeddb
 - **Markdown**: [marked](https://github.com/markedjs/marked)
 - **Language**: TypeScript (strict mode)
+
+## Build Pipeline
+
+`scripts/build.ts` bundles the app (`src/main.tsx`), the two QR workers and the
+service worker with Bun, builds the stylesheet, copies the static assets, the
+libcimbar runtime (`cimbar/`) and `zbar.wasm`, and writes `index.html`, which loads
+only external, relative files (no inline script or style), so the build runs under a
+strict Content Security Policy from any directory. The three JavaScript builds also
+produce a metafile, kept in memory: the npm packages it lists, plus the copied
+components, become `dist/THIRD-PARTY-NOTICES`, with every licence text, next to
+QRShare's `LICENSE`. The build fails if a licence is missing or a WebAssembly file is
+not attributed. Tagged releases package `dist/` into verifiable archives; see
+[Development](en-development.md#third-party-notices) and
+[Self-hosting and Embedding](en-self-hosting.md).

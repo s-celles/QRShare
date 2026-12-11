@@ -6,7 +6,13 @@ import { t } from "../i18n";
 import { parseFrontmatter, type FrontmatterEntry } from "../frontmatter";
 
 interface FilePreviewProps {
+  /** Object URL of `blob`, for the media elements and the download links. */
   url: string;
+  /**
+   * The file itself: its bytes are read from the Blob, never by fetching `url`,
+   * which a strict CSP (`connect-src 'self'`) blocks for blob: URLs (REQ-REL-034).
+   */
+  blob: Blob;
   filename: string;
   mimeType?: string;
 }
@@ -92,7 +98,7 @@ function FrontmatterView({ entries }: { entries: FrontmatterEntry[] }) {
   );
 }
 
-export function FilePreview({ url, filename, mimeType }: FilePreviewProps) {
+export function FilePreview({ url, blob, filename, mimeType }: FilePreviewProps) {
   const kind = kindOf(filename, mimeType);
   const [text, setText] = useState<string | null>(null);
   /** A blob URL typed application/pdf, only for bytes with the %PDF- signature. */
@@ -102,10 +108,10 @@ export function FilePreview({ url, filename, mimeType }: FilePreviewProps) {
     if (kind !== "pdf") return;
     let cancelled = false;
     let created: string | null = null;
-    fetch(url).then((response) => response.arrayBuffer()).then((buffer) => {
-      const blob = pdfPreviewBlob(new Uint8Array(buffer));
-      if (cancelled || !blob) return;
-      created = URL.createObjectURL(blob);
+    blob.arrayBuffer().then((buffer) => {
+      const pdf = pdfPreviewBlob(new Uint8Array(buffer));
+      if (cancelled || !pdf) return;
+      created = URL.createObjectURL(pdf);
       setPdfUrl(created);
     }).catch(() => undefined);
     return () => {
@@ -113,19 +119,19 @@ export function FilePreview({ url, filename, mimeType }: FilePreviewProps) {
       if (created) URL.revokeObjectURL(created);
       setPdfUrl(null);
     };
-  }, [url, kind]);
+  }, [blob, kind]);
 
   useEffect(() => {
     let cancelled = false;
     if (kind === "text" || kind === "vcard") {
-      fetch(url).then((response) => response.text()).then((value) => {
+      blob.text().then((value) => {
         if (!cancelled) setText(value);
       }).catch(() => {
         if (!cancelled) setText(null);
       });
     }
     return () => { cancelled = true; };
-  }, [url, kind]);
+  }, [blob, kind]);
 
   if (kind === "image") return <div class="file-preview file-preview-media"><img src={url} alt={filename} loading="lazy" /></div>;
   if (kind === "video") return <div class="file-preview file-preview-media"><video src={url} controls aria-label={filename} /></div>;

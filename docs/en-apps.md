@@ -75,6 +75,11 @@ Any web application can do the same, with no library to install:
    `return=<your app's address>` (optionally `&reply=opener`), then wait for the
    `file` message from QRShare's origin.
 
+To bundle a pinned copy of QRShare into your own product instead of linking to the
+hosted app, use the release archives described in
+[Self-hosting and Embedding](en-self-hosting.md) (verification, strict Content
+Security Policy, licences and origin isolation).
+
 The messages, limits and security rules are described in the
 [user guide](en-user-guide.md#exchanging-files-with-other-web-apps) and specified
 by the REQ-HANDOFF requirements in the [requirements](requirements.md). To list

@@ -49,7 +49,7 @@ ordinary QR codes (text, URLs, Wi-Fi, contacts).
 | REQ-PLT-013 | C | 0.1.0 | The system shall be packageable as a single HTML file holding the main script, the styles and the icon, served next to the Web Workers and WebAssembly runtimes of the build. |
 | REQ-PLT-014 | M | 0.1.0 | When a commit reaches the `main` branch, the system shall be type-checked, tested, built and deployed to GitHub Pages. |
 | REQ-PLT-015 | M | 0.1.4 | The system shall show its version and build (git short commit) next to its name in the header. |
-| REQ-PLT-016 | M | 0.5.0 | The system shall be distributed under the BSD-3-Clause license, bundled third-party components keeping their own licences (libcimbar: MPL-2.0). |
+| REQ-PLT-016 | M | 0.5.0 | The system shall be distributed under the BSD-3-Clause license, bundled third-party components keeping their own licences (libcimbar: MPL-2.0; zbar.wasm: LGPL-2.1-or-later), all listed with their licence texts in the `THIRD-PARTY-NOTICES` file of the build. |
 | REQ-PLT-017 | S | Unreleased | The system shall declare in its web app manifest a stable `id` equal to the deployed start URL path (`/QRShare/`), its scope, language and text direction, orientation `any`, categories, separate maskable 192 px and 512 px icons with the artwork inside the safe zone, wide and narrow labelled screenshots, and shortcuts to the scanner, the QR creator and the QR sender and receiver. |
 | REQ-PLT-018 | S | Unreleased | The system shall open each launch of the installed app (shortcut, shared content, start) in a new window (`launch_handler` `navigate-new`), so that a transfer running in another window is never replaced. |
 
@@ -494,6 +494,59 @@ ordinary QR codes (text, URLs, Wi-Fi, contacts).
 | REQ-HANDOFF-006 | S | 0.6.0 | Where an application hands a file over with a send mode (`mode=animated-qr`, `cimbar`, `webrtc` or `share`, protocol version 2), the system shall go straight to that mode once the file is received, when the policy allows it, instead of showing the chooser. |
 | REQ-HANDOFF-007 | S | 0.6.0 | Where the receive screen was opened with `reply=opener` (protocol version 2), when the user selects Open in &lt;host&gt;, the system shall post the received file back to the window that opened QRShare, to the origin of the `return` address only, and fall back to opening a new window if that window is gone. |
 | REQ-HANDOFF-008 | S | 0.4.0 | If no file arrives within 30 seconds of the handoff, or no answer within 60 seconds of an Open in &lt;host&gt; delivery, then the system shall report a timeout. |
+
+## 18b. Release archive and embedding (REL)
+
+Release assets for integrators who bundle a pinned copy of `dist/` into their own
+product; see [Self-hosting and embedding](en-self-hosting.md). The strict offline
+policy is `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';
+style-src 'self'; img-src 'self' blob: data:; media-src blob:; object-src blob:;
+frame-src blob:; connect-src 'self'` (`frame-src blob:` because Chromium loads the PDF
+viewer of an `<object>` as a frame).
+
+| ID | Pri | Since | Requirement |
+|----|-----|-------|-------------|
+| REQ-REL-001 | M | Unreleased | When a tag matching `v[0-9]+.[0-9]+.[0-9]+` is pushed, the system shall run a release workflow that installs the dependencies with `bun install --frozen-lockfile`, then type-checks, tests and builds. |
+| REQ-REL-002 | M | Unreleased | If the tag name without its leading `v` differs from `version` in `package.json` or from `APP_VERSION` in `src/version.ts`, then the system shall fail the release workflow before building and publish nothing. |
+| REQ-REL-003 | S | Unreleased | If `CHANGELOG.md` has no `## [X.Y.Z] - YYYY-MM-DD` heading for the tagged version, then the system shall fail the release workflow and publish nothing. |
+| REQ-REL-004 | M | Unreleased | When the release build succeeds, the system shall create the GitHub Release for the tag, or update it if it exists, and attach `qrshare-dist-X.Y.Z.zip`, `qrshare-dist-X.Y.Z.tar.gz` and `SHA256SUMS`, replacing assets of the same name. |
+| REQ-REL-005 | S | Unreleased | The system shall use the `[X.Y.Z]` section of `CHANGELOG.md` as the release notes. |
+| REQ-REL-006 | M | Unreleased | If any step of the release workflow fails, then the system shall not create or modify the GitHub Release. |
+| REQ-REL-007 | M | Unreleased | The system shall give the release workflow only the `contents: write` permission, and shall leave the GitHub Pages deployment to the CI workflow. |
+| REQ-REL-008 | S | Unreleased | The system shall check in its tests that `APP_VERSION` in `src/version.ts` equals `version` in `package.json`. |
+| REQ-REL-010 | M | Unreleased | The system shall put in each release archive exactly one top-level directory `qrshare-X.Y.Z/` holding the complete output of the build (`dist/`) and nothing else: no `qrshare.html`, source map or metafile. |
+| REQ-REL-011 | M | Unreleased | The system shall include QRShare's `LICENSE` and the `THIRD-PARTY-NOTICES` file at the root of `qrshare-X.Y.Z/`. |
+| REQ-REL-012 | M | Unreleased | The system shall give the zip and tar.gz archives the same file paths with identical bytes. |
+| REQ-REL-013 | M | Unreleased | The system shall list the SHA-256 of both archives in a `SHA256SUMS` file in GNU `sha256sum` format (64 lowercase hex digits, two spaces, file name; one line per file, sorted by name), so that `sha256sum -c SHA256SUMS` succeeds. |
+| REQ-REL-014 | S | Unreleased | The system shall produce reproducible archives: entries sorted by path, a fixed modification time equal to `SOURCE_DATE_EPOCH`, owner and group 0, fixed permissions (0644 for files, 0755 for directories) and a gzip header without name or timestamp. |
+| REQ-REL-015 | S | Unreleased | Where `SOURCE_DATE_EPOCH` is set, the system shall use it as the build date (`__BUILD_DATE__`, `__BUILD_ID__`) instead of the current time. |
+| REQ-REL-016 | C | Unreleased | The system shall add `qrshare-X.Y.Z/BUILD-INFO.json` to the archives, holding the version, the full commit SHA, the build date and the Bun version. |
+| REQ-REL-020 | M | Unreleased | When the build runs, the system shall write `THIRD-PARTY-NOTICES` listing, for every npm package whose code ends up in a bundle (main, workers, service worker) according to the build metafile, its name, version, SPDX licence, repository and full licence text. |
+| REQ-REL-021 | M | Unreleased | The system shall also list in `THIRD-PARTY-NOTICES` the components copied without bundling: the libcimbar runtime under `cimbar/` (MPL-2.0, with its upstream source) and `zbar.wasm` (LGPL-2.1-or-later), stating that `zbar.wasm` is a separate, replaceable file and giving its corresponding source for the exact version. |
+| REQ-REL-022 | M | Unreleased | Where a bundled package ships no licence file, the system shall take its licence text from a tracked override in `vendor/licenses/`, and if there is neither, or the override is for another version, then the build shall fail naming the package. |
+| REQ-REL-023 | M | Unreleased | Where a bundled package embeds third-party code in a prebuilt file (`mqtt`: `ieee754`, `safe-buffer`, `regenerator-runtime`), the system shall list the embedded components with their licences. |
+| REQ-REL-024 | M | Unreleased | If a `*.wasm` file written to `dist/` is not attributed to a component listed in `THIRD-PARTY-NOTICES`, then the system shall fail the build. |
+| REQ-REL-025 | M | Unreleased | The system shall write `THIRD-PARTY-NOTICES` deterministically: entries sorted by package name then version, LF line endings and no timestamp. |
+| REQ-REL-026 | M | Unreleased | The system shall copy QRShare's `LICENSE` to `dist/LICENSE`. |
+| REQ-REL-027 | M | Unreleased | The system shall check in its tests that every bundled package has a notice with a licence text, and that every expected package (the runtime dependencies and the known transitive ones) is bundled. |
+| REQ-REL-028 | S | Unreleased | The system shall link from the About window to `THIRD-PARTY-NOTICES`, next to the licence link. |
+| REQ-REL-030 | M | Unreleased | The system shall keep `index.html` free of inline scripts, `<style>` elements, `style=` attributes, inline event handlers and `javascript:` URLs. |
+| REQ-REL-031 | M | Unreleased | The system shall not call `eval`, `new Function`, or `setTimeout` / `setInterval` with a string, in any script of `dist/`. |
+| REQ-REL-032 | M | Unreleased | The system shall set styles only through stylesheet classes or per-property assignments, never through a `style` attribute string, `style.cssText` or a `<style>` element created at run time. |
+| REQ-REL-033 | M | Unreleased | The system shall inject no `style` attribute, `<style>` element or inline event handler in the HTML it renders (pastes, documentation, file previews). |
+| REQ-REL-034 | M | Unreleased | The system shall not `fetch()` `blob:` or `data:` URLs, keeping the `Blob` or decoding the data URL locally instead. |
+| REQ-REL-035 | M | Unreleased | When `dist/` is served under the strict offline policy and the smoke tour runs (every top-level route, a QR code created, the encode, decode and CIMBAR workers started and stopped, text, image, PDF and Markdown previews), the system shall cause no Content Security Policy violation, except the blocked load of the Mermaid script from its CDN on the user guide (`script-src-elem`, REQ-DOC-010), after which the diagrams stay as source text. |
+| REQ-REL-036 | M | Unreleased | While the network features are used, the system shall need only the additional `connect-src` sources listed per feature in the integrator documentation. |
+| REQ-REL-040 | M | Unreleased | The system shall reach its own files (stylesheet, scripts, manifest, icons, `sw.js`, workers, WebAssembly, `cimbar/`) through URLs relative to the document. |
+| REQ-REL-041 | M | Unreleased | When `dist/` is served from a sub-path, the system shall load and run the smoke tour without errors. |
+| REQ-REL-042 | M | Unreleased | If the page's protocol is not `http:` or `https:`, or the Service Worker API is missing, then the system shall skip the service-worker registration and work without it. |
+| REQ-REL-043 | M | Unreleased | If the service-worker registration fails, then the system shall catch the rejection and keep working without offline caching. |
+| REQ-REL-044 | S | Unreleased | The system shall resolve its worker URLs against `document.baseURI`, and load each WebAssembly file from next to the script that loads it (`zbar.wasm` next to the main script, the libcimbar runtime next to its worker). |
+| REQ-REL-050 | M | Unreleased | The system shall document self-hosting and embedding in `docs/en-self-hosting.md`: download, verification, archive layout, MIME types, sub-paths, service worker, strict CSP and headers, Permissions Policy, per-feature `connect-src` additions, notice obligations and origin isolation. |
+| REQ-REL-051 | M | Unreleased | The system shall advise integrators to serve QRShare on an origin distinct from any page holding privileged APIs, and describe the iframe `sandbox` and `allow` options with their trade-offs. |
+| REQ-REL-052 | M | Unreleased | The system shall state in the integrator documentation that `qrshare.html` and the network features are outside the strict offline profile. |
+| REQ-REL-053 | M | Unreleased | The system shall describe the automated release (tag, workflow, assets) in the development documentation. |
+| REQ-REL-054 | S | Unreleased | The system shall describe the generation of `THIRD-PARTY-NOTICES` in the architecture documentation. |
 
 ## 19. Not planned for now (W)
 

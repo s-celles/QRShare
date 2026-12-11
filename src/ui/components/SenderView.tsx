@@ -12,6 +12,7 @@ import { getLocalIdentity } from "@/crypto/identity";
 import { ContentTypeToggle } from "./ContentTypeToggle";
 import { TextInputArea } from "./TextInputArea";
 import { t } from "../i18n";
+import { assetUrl } from "@/asset-url";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 
@@ -108,7 +109,7 @@ export function SenderView() {
           }
         }
 
-        const workerUrl = new URL("encode-worker.js", location.href);
+        const workerUrl = assetUrl("encode-worker.js");
         const worker = new Worker(workerUrl, { type: "module" });
         workerRef.current = worker;
 

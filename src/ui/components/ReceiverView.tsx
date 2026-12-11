@@ -14,11 +14,14 @@ import { TransferSummary } from "./TransferSummary";
 import { FilePreview } from "./FilePreview";
 import { SpeedGraph } from "./SpeedGraph";
 import { t } from "../i18n";
+import { assetUrl } from "@/asset-url";
 
 interface ReceivedFile {
   name: string;
   size: number;
   url: string;
+  /** Kept with its object URL: a strict CSP blocks fetch() on blob: URLs (REQ-REL-034). */
+  blob: Blob;
 }
 
 const shareService = new ShareService();
@@ -34,6 +37,8 @@ const isScanning = signal(false);
 const isComplete = signal(false);
 const error = signal<string | null>(null);
 const downloadUrl = signal<string | null>(null);
+/** The received file behind downloadUrl, read directly instead of fetching the blob: URL. */
+const downloadBlob = signal<Blob | null>(null);
 const cameraError = signal<string | null>(null);
 const receivedFiles = signal<ReceivedFile[]>([]);
 const receivedText = signal<string | null>(null);
@@ -51,6 +56,7 @@ function processFilePayload(fileBuffer: ArrayBuffer, name: string, isText: boole
       receivedText.value = new TextDecoder().decode(fileBuffer);
     } catch {
       const blob = new Blob([fileBuffer]);
+      downloadBlob.value = blob;
       downloadUrl.value = URL.createObjectURL(blob);
     }
   } else if (isZipBundle(name)) {
@@ -62,6 +68,7 @@ function processFilePayload(fileBuffer: ArrayBuffer, name: string, isText: boole
           name: entry.name,
           size: entry.data.length,
           url: URL.createObjectURL(blob),
+          blob,
         };
       });
       receivedFiles.value = files;
@@ -70,6 +77,7 @@ function processFilePayload(fileBuffer: ArrayBuffer, name: string, isText: boole
     }
   } else {
     const blob = new Blob([fileBuffer]);
+    downloadBlob.value = blob;
     downloadUrl.value = URL.createObjectURL(blob);
   }
 }
@@ -99,6 +107,7 @@ export function ReceiverView() {
       URL.revokeObjectURL(downloadUrl.value);
       downloadUrl.value = null;
     }
+    downloadBlob.value = null;
     for (const f of receivedFiles.value) {
       URL.revokeObjectURL(f.url);
     }
@@ -166,7 +175,7 @@ export function ReceiverView() {
       });
       streamRef.current = stream;
 
-      const workerUrl = new URL("decode-worker.js", location.href);
+      const workerUrl = assetUrl("decode-worker.js");
       const worker = new Worker(workerUrl, { type: "module" });
       workerRef.current = worker;
 
@@ -456,20 +465,20 @@ export function ReceiverView() {
                 <div class="file-list-item" key={f.name}>
                   <span class="file-list-name">{f.name}</span>
                   <span class="file-list-size">{(f.size / 1024).toFixed(1)} KB</span>
-                  <FilePreview url={f.url} filename={f.name} />
+                  <FilePreview url={f.url} blob={f.blob} filename={f.name} />
                   <a href={f.url} download={f.name} class="download-btn">
                     {t("common.download")}
                   </a>
                 </div>
               ))}
             </div>
-          ) : downloadUrl.value ? (
+          ) : downloadUrl.value && downloadBlob.value ? (
             <>
               <div class="file-info">
                 <p><strong>{t("receiver.fileLabel")}</strong> {filename.value}</p>
                 <p><strong>{t("receiver.sizeLabel")}</strong> {(receivedFileSize.value / 1024).toFixed(1)} KB</p>
               </div>
-              <FilePreview url={downloadUrl.value} filename={filename.value} />
+              <FilePreview url={downloadUrl.value} blob={downloadBlob.value} filename={filename.value} />
               <a
                 href={downloadUrl.value}
                 download={filename.value}
@@ -477,14 +486,14 @@ export function ReceiverView() {
               >
                 {t("receiver.downloadFile", { filename: filename.value })}
               </a>
-              <OpenInAppButton url={downloadUrl.value} filename={filename.value} />
+              <OpenInAppButton blob={downloadBlob.value} filename={filename.value} />
               {shareService.isShareSupported() && (
                 <button
                   class="start-btn"
                   style={{ marginTop: "0.5rem" }}
                   onClick={async () => {
-                    const response = await fetch(downloadUrl.value!);
-                    const blob = await response.blob();
+                    const blob = downloadBlob.value;
+                    if (!blob) return;
                     const file = new File([blob], filename.value, { type: blob.type });
                     const result = await shareService.shareFile(file);
                     if (result.kind === "unsupported") error.value = t("share.unsupported");

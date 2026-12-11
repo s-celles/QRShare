@@ -130,7 +130,15 @@ export function About() {
     [t("about.commit"), commit],
     [t("about.built"), buildDateText()],
     [t("about.author"), <ExternalLink href={AUTHOR_URL}>{AUTHOR_NAME}</ExternalLink>],
-    [t("about.license"), <ExternalLink href={LICENSE_URL}>BSD-3-Clause</ExternalLink>],
+    [
+      t("about.license"),
+      <>
+        <ExternalLink href={LICENSE_URL}>BSD-3-Clause</ExternalLink>
+        {" · "}
+        {/* Written by the build next to index.html (REQ-REL-028). */}
+        <ExternalLink href="./THIRD-PARTY-NOTICES">{t("about.notices")}</ExternalLink>
+      </>,
+    ],
     [t("about.installed"), yesNo(installed())],
     [t("about.offline"), yesNo(offlineReady())],
   ];

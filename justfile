@@ -30,6 +30,10 @@ test:
 check:
     bun run typecheck
 
+# Check dist/ under the strict Content Security Policy in headless Chrome (skips without a browser)
+csp-smoke: build
+    bun run csp-smoke
+
 # Bundle the main script and styles into qrshare.html (workers and WebAssembly stay in dist/)
 package:
     bun run package

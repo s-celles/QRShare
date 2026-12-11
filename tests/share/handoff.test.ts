@@ -56,6 +56,15 @@ describe("REQ-HANDOFF-003 message validation", () => {
     const parsed = parseHandoffMessage(msg("file", { name: "../../etc/passwd", mimeType: "", data: new ArrayBuffer(1) }));
     expect(parsed).toMatchObject({ name: "passwd", mimeType: "application/octet-stream" });
   });
+
+  it("keeps the last path segment of a name (lastPathSegment), without the address-payload rules", () => {
+    const data = new ArrayBuffer(1);
+    expect(parseHandoffMessage(msg("file", { name: "a/b\\  c.md ", mimeType: "x", data }))).toMatchObject({ name: "c.md" });
+    expect(parseHandoffMessage(msg("file", { name: "dir/..", mimeType: "x", data }))).toBeNull();
+    expect(parseHandoffMessage(msg("file", { name: "a/", mimeType: "x", data }))).toBeNull();
+    // The stricter address-payload rules do not apply to the postMessage handoff.
+    expect(parseHandoffMessage(msg("file", { name: "a".repeat(300), mimeType: "x", data }))).toMatchObject({ name: "a".repeat(300) });
+  });
 });
 
 describe("REQ-HANDOFF-004 return URL", () => {

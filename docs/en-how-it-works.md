@@ -46,7 +46,7 @@ step by step. For day-to-day use, see the [User Guide](en-user-guide.md).
 4. The sender first shows the invitation QR code to the receiver. It contains only a link that opens QRShare on the matching receive screen; it does not contain the file itself.
 5. Once the receiver is ready, the sender starts the actual transfer.
 
-Text can also enter the chooser through `#/send?data=...&policy=...`, where `policy` is `airgap`, `prefer-airgap`, or `any`. Because URLs have practical length limits, this route is intended for text; files remain local and are selected in **Prepare a transfer**.
+Text can also enter the chooser through `#/send?data=...&policy=...`, where `policy` is `airgap`, `prefer-airgap`, or `any`. With `name` and/or `type` (a `text/*` media type), the same route carries one **text file** instead, optionally compressed with `enc=deflate-b64u` (raw DEFLATE + base64url, at most 1 MiB once decompressed); see [Passing Text Through a URL](en-user-guide.md#passing-text-through-a-url). QRShare removes the payload from the address once it has read it. Because URLs have practical length limits, this route is meant for text and small text files; other files remain local and are selected in **Prepare a transfer**, or are handed over by another web app with `#/send?handoff=1`.
 
 ## QR Code Mode (Air-Gapped)
 

@@ -110,7 +110,7 @@
   ],
   "qrshare_handoff": {
     "versions": [1, 2],
-    "features": ["mode", "reply-opener"]
+    "features": ["mode", "reply-opener", "send-file-fragment"]
   },
   "share_target": {
     "action": "./",

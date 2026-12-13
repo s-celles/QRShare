@@ -6,6 +6,8 @@
  * browser. See `.claude/specs/app-handoff.md`.
  */
 
+import { lastPathSegment } from "./file-name";
+
 export const HANDOFF_TYPE = "qrshare-handoff";
 export const HANDOFF_VERSION = 1;
 export const MAX_HANDOFF_BYTES = 200 * 1024 * 1024;
@@ -25,11 +27,6 @@ export interface WindowLike {
 
 const envelope = (action: string, extra: object = {}) => ({ type: HANDOFF_TYPE, version: HANDOFF_VERSION, action, ...extra });
 
-/** Keep only the last path segment of a file name. */
-function safeName(name: string): string {
-  return name.split(/[\\/]/).pop()?.trim() ?? "";
-}
-
 /** Validate an incoming message; returns null for anything unexpected. */
 export function parseHandoffMessage(data: unknown): HandoffMessage | null {
   if (typeof data !== "object" || data === null) return null;
@@ -42,8 +39,9 @@ export function parseHandoffMessage(data: unknown): HandoffMessage | null {
   if (!isBuffer) return null;
   const data_ = m.data as ArrayBuffer;
   if (data_.byteLength > MAX_HANDOFF_BYTES) return null;
-  const name = safeName(m.name);
-  if (!name || name === "." || name === "..") return null;
+  // Keep only the last path segment of the name.
+  const name = lastPathSegment(m.name);
+  if (!name) return null;
   return { action: "file", name, mimeType: m.mimeType || "application/octet-stream", data: data_ };
 }
 

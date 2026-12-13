@@ -148,7 +148,20 @@ An application can open the send chooser directly with a URL such as:
 https://s-celles.github.io/QRShare/#/send?data=Hello&policy=prefer-airgap
 ```
 
-`data` contains URL-encoded text. `policy` accepts `airgap`, `prefer-airgap`, or `any`. If the policy is absent or invalid, QRShare defaults to preferring air-gapped transfer. This mechanism is intended for text; files are handed over as described below.
+`data` (or its alias `text`) contains URL-encoded text. `policy` accepts `airgap`, `prefer-airgap`, or `any`. If the policy is absent or invalid, QRShare defaults to preferring air-gapped transfer.
+
+The address can also carry a **text file** instead of a message, with three optional parameters:
+
+- `name` (for example `note.md`) and/or `type` (a `text/*` media type, for example `text/markdown; charset=utf-8`): the payload becomes one file with that name and type, and the receiver gets `note.md` rather than `message.txt`. With only `type`, the file is called `note.md`, `note.csv` or `note.txt`; with only `name`, the type comes from the extension (`.md`, `.csv`, `.txt`…) or is plain text. Only the last path segment of the name is kept; names with control characters, bidirectional formatting characters, line or paragraph separators or a byte order mark, or longer than 255 bytes, are refused. Other types than `text/*`, and charsets other than UTF-8, are refused too.
+- `enc=deflate-b64u`: `data` is compressed with raw DEFLATE (`CompressionStream("deflate-raw")`) and encoded in base64url without padding, which keeps the address short. Without `name` and `type`, the decompressed text is sent as a message.
+
+```text
+https://s-celles.github.io/QRShare/#/send?policy=prefer-airgap&enc=deflate-b64u&name=note.md&type=text%2Fmarkdown&data=U1bwyy9J5eLySM3JyddRKM8vyklR5AIA
+```
+
+A file from the address opens the transfer chooser like any handed-over file (*File: note.md*), without the static QR code, and nothing is sent before a mode is chosen; `policy` and `mode` work as for the [handoff](#exchanging-files-with-other-web-apps). A file is limited to **1 MiB** (1,048,576 bytes) once decompressed, and the limit is checked while decompressing. A damaged, truncated, oversized or non-UTF-8 payload is refused with a message that explains why, and nothing can be sent. Applications can check that QRShare supports these parameters: its manifest lists `send-file-fragment` in `qrshare_handoff.features`; older versions send the content as text.
+
+Once QRShare has read the payload (`data`, `text`, `enc`, `name` and `type`), it removes it from the address bar and from the current history entry, keeping the other parameters: Back and Forward, session restore and bookmarks no longer contain it, and reloading the chooser then shows *No payload was provided*. The part after `#` is never sent to the server that hosts QRShare.
 
 ### Exchanging Files with Other Web Apps
 
@@ -165,6 +178,8 @@ For developers: the two windows exchange `{ type: "qrshare-handoff", version: 1,
 
 - `mode=animated-qr` (or `cimbar`, `webrtc`, `share`) on `#/send?handoff=1`: once the file is received, QRShare goes straight to that transfer mode, when the policy allows it, instead of showing the chooser.
 - `reply=opener` on `#/receive/...?return=<app>`: after the user clicks *Open in …*, QRShare posts the `file` message back to the window that opened it, to the origin of `return` only, then closes. If that window is gone, it falls back to opening a new one, as in version 1.
+
+**Applications without an opener window.** A desktop application (for example one built with Tauri or Electron) that opens QRShare in the system browser has no `window.opener`, so the `postMessage` handoff cannot reach it. When the manifest lists the `send-file-fragment` feature, such an application can put a text file in the address instead, with `name`, `type` and `enc=deflate-b64u` as described in [Passing Text Through a URL](#passing-text-through-a-url) (at most 1 MiB once decompressed). Privacy limits: QRShare removes the payload from the address and the current history entry, but the browser may already have recorded the original address in its global history and address-bar suggestions, which a page cannot erase, and on a desktop the address is also passed on the browser's command line, where other local programs can read it. Some systems also shorten long addresses: on Windows, opening a URL from an application is reported to cut it at about 2,000 characters, so keep notes short there or check the address length before opening it. For sensitive content, prefer the `postMessage` handoff where it is available.
 
 ---
 

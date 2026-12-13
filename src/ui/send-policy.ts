@@ -129,3 +129,21 @@ export function buildReceiverUrl(
   const base = baseUrl.split("#", 1)[0];
   return `${base}#${RECEIVER_ROUTES[mode]}?policy=${policy}`;
 }
+
+/**
+ * The send mode to open without asking (REQ-HANDOFF-006, REQ-HANDOFF-024):
+ * the `mode` asked for in the address, once the file has arrived, the address
+ * payload has been read (so that a file left from an earlier visit is never
+ * sent in its place), no payload error is shown, and the policy allows it.
+ */
+export function autoChooseMode<M extends SendMode>(state: {
+  reading: boolean;
+  hasFile: boolean;
+  error: string | null;
+  askedMode: M | undefined;
+  modes: readonly SendMode[];
+}): M | null {
+  const { reading, hasFile, error, askedMode, modes } = state;
+  if (reading || !hasFile || error !== null || askedMode === undefined) return null;
+  return modes.includes(askedMode) ? askedMode : null;
+}

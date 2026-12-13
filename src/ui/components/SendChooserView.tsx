@@ -11,9 +11,11 @@ import {
   payloadSize,
   recommendSendMode,
   recommendSendModeForSize,
+  autoChooseMode,
   type SendMode,
 } from "../send-policy";
 import { HANDOFF_MODES, receiveFromOpener, type WindowLike } from "@/share/handoff";
+import { FRAGMENT_MAX_BYTES, parseSendPayload, withoutPayloadParams, type SendPayloadError } from "@/share/fragment";
 import { takeSharedFile } from "@/share/shared-target";
 import { t } from "../i18n";
 
@@ -30,13 +32,20 @@ const MODE_ROUTES: Record<SendMode, "/create" | "/send/qr" | "/send/cimbar" | "/
 const incomingFile = signal<File | null>(null);
 const incomingOrigin = signal<string | null>(null);
 const waiting = signal<"idle" | "waiting" | "timeout">("idle");
+/** Text read from `data=` / `text=` once the address has been cleaned (REQ-HANDOFF-021). */
+const incomingText = signal<string | null>(null);
+/** Why an address payload was rejected (REQ-HANDOFF-020). */
+const payloadError = signal<SendPayloadError | null>(null);
 
 const formatSize = (bytes: number): string =>
   bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export function SendChooserView() {
   const params = hashParams.value;
-  const data = params.get("data") ?? params.get("text") ?? "";
+  // The payload is still in the address until the effect below has read it and cleaned it.
+  const reading = params.has("data") || params.has("text");
+  const data = incomingText.value ?? "";
+  const error = payloadError.value;
   const policy = parseSendPolicy(params.get("policy"));
   const handoff = params.get("handoff") === "1";
   // REQ-HANDOFF-006: an application may ask for a send mode (e.g. animated QR) and skip the choice.
@@ -49,10 +58,45 @@ export function SendChooserView() {
     void detectCamera().then(setCameraAvailable);
   }, []);
 
+  // An address payload stays on screen until a mode is chosen or the user leaves (REQ-HANDOFF-022).
+  // A file not sent is dropped too, so that a later visit (with `mode=`) can never send it by mistake.
+  useEffect(
+    () => () => {
+      incomingText.value = null;
+      payloadError.value = null;
+      incomingFile.value = null;
+      incomingOrigin.value = null;
+    },
+    [],
+  );
+
+  // REQ-HANDOFF-009..021: read a payload from the address, then remove it from the address bar and
+  // the current history entry. Runs before the shared/handoff effect, so that a file handed over later wins.
+  useEffect(() => {
+    if (!params.has("data") && !params.has("text")) return;
+    // The raw query still holds the percent-encoding, to reject non-UTF-8 file data (REQ-HANDOFF-018).
+    const hash = location.hash;
+    const rawQuery = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
+    const result = parseSendPayload(params, { rawQuery });
+    incomingText.value = result.kind === "text" ? result.text : null;
+    payloadError.value = result.kind === "error" ? result.error : null;
+    // The address payload replaces any file left over from an earlier visit, so that a `mode`
+    // shortcut never sends that file instead. The caller of an address cannot be known or
+    // verified: no "Received from …" (REQ-HANDOFF-025).
+    incomingFile.value = result.kind === "file" ? result.file : null;
+    incomingOrigin.value = null;
+    const query = withoutPayloadParams(params).toString();
+    history.replaceState(history.state, "", `${location.pathname}${location.search}#/send${query ? `?${query}` : ""}`);
+    hashParams.value = new URLSearchParams(query);
+  }, [params]);
+
   useEffect(() => {
     if (shared) {
       void takeSharedFile().then((f) => {
-        if (f) incomingFile.value = f;
+        if (f) {
+          incomingFile.value = f;
+          payloadError.value = null;
+        }
       });
     } else if (handoff && !incomingFile.value) {
       waiting.value = "waiting";
@@ -64,6 +108,7 @@ export function SendChooserView() {
         waiting.value = "idle";
         incomingFile.value = result.file;
         incomingOrigin.value = result.origin;
+        payloadError.value = null;
       });
     }
   }, [shared, handoff]);
@@ -93,8 +138,10 @@ export function SendChooserView() {
       pendingFile.value = { buffer: await file.arrayBuffer(), filename: file.name, isText: file.type.startsWith("text/"), mimeType: file.type || undefined };
       incomingFile.value = null;
       incomingOrigin.value = null;
+      incomingText.value = null;
     } else if (data) {
       pendingText.value = data;
+      incomingText.value = null;
     } else {
       return;
     }
@@ -102,8 +149,9 @@ export function SendChooserView() {
   };
 
   useEffect(() => {
-    if (file && askedMode && modes.includes(askedMode)) void choose(askedMode);
-  }, [file, askedMode]);
+    const mode = autoChooseMode({ reading, hasFile: !!file, error, askedMode, modes });
+    if (mode) void choose(mode);
+  }, [reading, file, error, askedMode]);
 
   const hasPayload = !!file || !!data;
 
@@ -116,7 +164,11 @@ export function SendChooserView() {
         <h2>{t("sendChooser.heading")}</h2>
       </div>
 
-      {!hasPayload ? (
+      {reading ? null : error ? (
+        <div class="error-msg" role="alert">
+          {t(`sendChooser.payload.${error}`, { max: formatSize(FRAGMENT_MAX_BYTES) })}
+        </div>
+      ) : !hasPayload ? (
         waiting.value === "waiting" ? (
           <p role="status">{t("sendChooser.waitingForApp")}</p>
         ) : waiting.value === "timeout" ? (

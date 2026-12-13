@@ -70,10 +70,75 @@ Any web application can do the same, with no library to install:
    `qrshare_handoff.versions` (and `features` for version 2).
 2. **Send a file** — open `#/send?handoff=1&policy=…` (optionally `&mode=…`) and
    answer QRShare's `ready` message with the file; small text can travel in the
-   address instead (`#/send?data=…`).
+   address instead (`#/send?data=…`). An application with no `window.opener`
+   (for example a desktop app that opens the system browser) can put a **text
+   file** of up to 1 MiB in the address when the manifest lists the
+   `send-file-fragment` feature: `#/send?enc=deflate-b64u&name=…&type=…&data=…`
+   (see the snippet below).
 3. **Receive a file** — open a receive screen such as `#/receive/qr` with
    `return=<your app's address>` (optionally `&reply=opener`), then wait for the
    `file` message from QRShare's origin.
+
+A text file through the address, with a fallback to plain text for older
+versions of QRShare:
+
+```js
+const QRSHARE = "https://s-celles.github.io/QRShare/";
+const MAX_BYTES = 1_048_576;
+
+async function supportsFileFragment() {
+  try {
+    const res = await fetch(new URL("manifest.webmanifest", QRSHARE));
+    const manifest = await res.json();
+    return manifest.qrshare_handoff?.features?.includes("send-file-fragment") === true;
+  } catch {
+    return false;
+  }
+}
+
+async function deflateRaw(bytes) {
+  if (typeof CompressionStream === "function") {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  const { deflateSync } = await import("fflate"); // raw DEFLATE, same format
+  return deflateSync(bytes, { level: 9 });
+}
+
+function toBase64Url(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Address that opens QRShare's transfer chooser with a Markdown note. */
+export async function qrshareSendUrl(markdown, name = "note.md", policy = "prefer-airgap") {
+  const bytes = new TextEncoder().encode(markdown);
+  if (bytes.length > MAX_BYTES) throw new Error("Too large for an address handoff");
+  const params = new URLSearchParams({ policy });
+  if (await supportsFileFragment()) {
+    params.set("enc", "deflate-b64u");
+    params.set("name", name);
+    params.set("type", "text/markdown; charset=utf-8");
+    params.set("data", toBase64Url(await deflateRaw(bytes)));
+  } else {
+    params.set("data", markdown); // older QRShare: arrives as text (message.txt)
+  }
+  return `${QRSHARE}#/send?${params}`;
+}
+
+// In a Tauri 2 app: import { openUrl } from "@tauri-apps/plugin-opener";
+// await openUrl(await qrshareSendUrl(note.body, `${note.slug}.md`));
+```
+
+QRShare removes the payload from the address once it has read it, but the
+browser may already have recorded the address in its global history, and on a
+desktop the address appears on the browser's command line. Some systems also
+cut long addresses (about 2,000 characters when an application opens a URL on
+Windows), so measure the final address before opening it. Prefer the
+`postMessage` handoff for sensitive content where it is available.
 
 The messages, limits and security rules are described in the
 [user guide](en-user-guide.md#exchanging-files-with-other-web-apps) and specified

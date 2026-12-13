@@ -152,7 +152,20 @@ Une application peut ouvrir directement le sélecteur d'envoi avec une URL de la
 https://s-celles.github.io/QRShare/#/send?data=Bonjour&policy=prefer-airgap
 ```
 
-`data` contient le texte encodé pour une URL. `policy` accepte `airgap`, `prefer-airgap` ou `any`. En l'absence d'une politique valide, QRShare privilégie le mode hors réseau. Cette méthode convient au texte ; les fichiers sont transmis comme décrit ci-dessous.
+`data` (ou son alias `text`) contient le texte encodé pour une URL. `policy` accepte `airgap`, `prefer-airgap` ou `any`. En l'absence d'une politique valide, QRShare privilégie le mode hors réseau.
+
+L'adresse peut aussi transporter un **fichier texte** au lieu d'un message, avec trois paramètres facultatifs :
+
+- `name` (par exemple `note.md`) et/ou `type` (un type de média `text/*`, par exemple `text/markdown; charset=utf-8`) : le contenu devient un fichier portant ce nom et ce type, et le destinataire reçoit `note.md` plutôt que `message.txt`. Avec `type` seul, le fichier s'appelle `note.md`, `note.csv` ou `note.txt` ; avec `name` seul, le type est déduit de l'extension (`.md`, `.csv`, `.txt`…) ou vaut texte brut. Seul le dernier segment du chemin est conservé ; les noms contenant des caractères de contrôle, de mise en forme bidirectionnelle, des séparateurs de ligne ou de paragraphe ou une marque d'ordre des octets, ou dépassant 255 octets, sont refusés. Les types autres que `text/*` et les jeux de caractères autres qu'UTF-8 sont refusés également.
+- `enc=deflate-b64u` : `data` est compressé en DEFLATE brut (`CompressionStream("deflate-raw")`) puis encodé en base64url sans remplissage, ce qui raccourcit l'adresse. Sans `name` ni `type`, le texte décompressé est envoyé comme message.
+
+```text
+https://s-celles.github.io/QRShare/#/send?policy=prefer-airgap&enc=deflate-b64u&name=note.md&type=text%2Fmarkdown&data=U1bwyy9J5eLySM3JyddRKM8vyklR5AIA
+```
+
+Un fichier reçu par l'adresse ouvre le sélecteur de transfert comme tout fichier transmis (*Fichier : note.md*), sans QR code statique, et rien n'est envoyé avant le choix d'un mode ; `policy` et `mode` fonctionnent comme pour la [transmission entre applications](#échanger-des-fichiers-avec-dautres-applications-web). Un fichier est limité à **1 Mio** (1 048 576 octets) une fois décompressé, et la limite est vérifiée pendant la décompression. Un contenu endommagé, tronqué, trop volumineux ou qui n'est pas en UTF-8 est refusé avec un message qui en donne la raison, et rien ne peut être envoyé. Les applications peuvent vérifier que QRShare prend en charge ces paramètres : son manifeste liste `send-file-fragment` dans `qrshare_handoff.features` ; les versions plus anciennes envoient le contenu comme texte.
+
+Une fois le contenu lu (`data`, `text`, `enc`, `name` et `type`), QRShare le retire de la barre d'adresse et de l'entrée d'historique courante, en gardant les autres paramètres : Précédent et Suivant, la restauration de session et les favoris ne le contiennent plus, et recharger le sélecteur affiche alors *Aucune donnée fournie*. La partie après `#` n'est jamais envoyée au serveur qui héberge QRShare.
 
 ### Échanger des fichiers avec d'autres applications web
 
@@ -169,6 +182,8 @@ Pour les développeurs : les deux fenêtres échangent des messages `{ type: "qr
 
 - `mode=animated-qr` (ou `cimbar`, `webrtc`, `share`) sur `#/send?handoff=1` : une fois le fichier reçu, QRShare passe directement à ce mode de transfert, si la politique l'autorise, sans afficher le sélecteur.
 - `reply=opener` sur `#/receive/...?return=<app>` : après le clic sur *Ouvrir dans …*, QRShare renvoie le message `file` à la fenêtre qui l'a ouvert, uniquement vers l'origine de `return`, puis se ferme. Si cette fenêtre n'existe plus, il ouvre une nouvelle fenêtre comme en version 1.
+
+**Applications sans fenêtre d'origine.** Une application de bureau (par exemple construite avec Tauri ou Electron) qui ouvre QRShare dans le navigateur du système n'a pas de `window.opener` : la transmission par `postMessage` ne peut pas l'atteindre. Quand le manifeste liste la fonctionnalité `send-file-fragment`, une telle application peut placer un fichier texte dans l'adresse, avec `name`, `type` et `enc=deflate-b64u` comme décrit dans [Transmettre du texte par une URL](#transmettre-du-texte-par-une-url) (1 Mio au plus une fois décompressé). Limites de confidentialité : QRShare retire le contenu de l'adresse et de l'entrée d'historique courante, mais le navigateur peut avoir déjà enregistré l'adresse d'origine dans son historique global et ses suggestions, ce qu'une page ne peut pas effacer ; sur un ordinateur, l'adresse est aussi passée sur la ligne de commande du navigateur, où d'autres programmes locaux peuvent la lire. Certains systèmes raccourcissent aussi les adresses longues : sous Windows, ouvrir une URL depuis une application la couperait vers 2 000 caractères, donc gardez les notes courtes ou vérifiez la longueur de l'adresse avant de l'ouvrir. Pour un contenu sensible, préférez la transmission par `postMessage` quand elle est possible.
 
 ---
 

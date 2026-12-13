@@ -12,6 +12,7 @@ import {
   formatDuration,
   pickInvitationMode,
   type SendPolicy,
+  autoChooseMode,
 } from "@/ui/send-policy";
 import { AUDIO_MAX_BYTES, AUDIO_SUGGESTED_MAX_BYTES, estimateDurationSec, getProfile } from "@/audio/profiles";
 
@@ -141,5 +142,26 @@ describe("pickInvitationMode (review item 9)", () => {
 
   it("falls back to the first allowed mode when the recommendation is not allowed either", () => {
     expect(pickInvitationMode("audio", "static-qr", ["animated-qr", "cimbar"])).toBe("animated-qr");
+  });
+});
+
+describe("autoChooseMode (REQ-HANDOFF-006, REQ-HANDOFF-024)", () => {
+  const modes = allowedSendModes("prefer-airgap").filter((m) => m !== "static-qr");
+  it("goes straight to an allowed asked mode once a file is there and the address has been read", () => {
+    expect(autoChooseMode({ reading: false, hasFile: true, error: null, askedMode: "animated-qr", modes })).toBe("animated-qr");
+  });
+
+  it("never sends while the address payload is still unread (a file from an earlier visit must not be sent)", () => {
+    expect(autoChooseMode({ reading: true, hasFile: true, error: null, askedMode: "animated-qr", modes })).toBeNull();
+  });
+
+  it("never sends when the address payload was rejected", () => {
+    expect(autoChooseMode({ reading: false, hasFile: true, error: "badDeflate", askedMode: "animated-qr", modes })).toBeNull();
+  });
+
+  it("needs a file, an asked mode and a mode the policy allows", () => {
+    expect(autoChooseMode({ reading: false, hasFile: false, error: null, askedMode: "animated-qr", modes })).toBeNull();
+    expect(autoChooseMode({ reading: false, hasFile: true, error: null, askedMode: undefined, modes })).toBeNull();
+    expect(autoChooseMode({ reading: false, hasFile: true, error: null, askedMode: "webrtc", modes: allowedSendModes("airgap") })).toBeNull();
   });
 });

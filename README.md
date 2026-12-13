@@ -1,52 +1,40 @@
 # QRShare
 
-![QRShare](assets/QRShare.png)
+> [!IMPORTANT]
+> **QRShare has moved.** The app now lives at **https://qrsharix.github.io/** and its
+> source at **https://github.com/QRSharix/qrsharix.github.io**.
+>
+> Old links to `https://s-celles.github.io/QRShare/` redirect there, keeping the screen
+> they point to (`#/send?…` handoffs and `#/docs?page=…` links included). Copies of the
+> app installed from the old address show a notice: install QRShare again from the new
+> address, then uninstall the old copy. Issues, releases and the collaboration package
+> continue in the new repository.
 
-Air-gapped peer-to-peer file transfer via animated QR codes with fountain codes.
+QRShare is an air-gapped peer-to-peer file transfer app using animated QR codes with
+fountain codes. It runs entirely in the browser and installs as a Progressive Web App.
 
-**Open the app: https://s-celles.github.io/QRShare/** — it runs entirely in your
-browser, installs as a Progressive Web App and works offline.
+## About this repository
 
-## Highlights
+This repository no longer contains the app. Its `main` branch only deploys the redirect
+from the former address (`https://s-celles.github.io/QRShare/`) to the new one; see
+[docs/legacy-redirect.md](docs/legacy-redirect.md) for how it works, what happens to
+installed copies and their data, and how it was verified.
 
-- Scan and create QR codes (text, URLs, Wi-Fi, contacts), optionally password-protected
-- Send text and files between devices with **animated QR codes** — no network needed
-- Experimental high-speed **CIMBAR** color barcodes, also air-gapped
-- Experimental **audio** transfer of short texts and small files as sound, from speaker to microphone — no network, camera or line of sight
-- Direct **WebRTC** peer-to-peer transfers, nearby-device discovery and live collaborative editing
-- Native share, SHA-256 integrity checks, English / French / Arabic interface, light and dark themes
-
-## Documentation
-
-The documentation opens **in the app** (book icon in the header):
-
-- [User Guide](https://s-celles.github.io/QRShare/#/docs?page=user-guide&lang=en) · [Guide utilisateur](https://s-celles.github.io/QRShare/#/docs?page=user-guide&lang=fr)
-- [How QRShare Works](https://s-celles.github.io/QRShare/#/docs?page=how-it-works) — features and transfer modes
-- [Connectivity and TURN](https://s-celles.github.io/QRShare/#/docs?page=connectivity)
-- [Collaborative Editing](https://s-celles.github.io/QRShare/#/docs?page=collaboration)
-- [Apps Built on QRShare](https://s-celles.github.io/QRShare/#/docs?page=apps) — who uses QRShare, and how to build on it
-- [Architecture](https://s-celles.github.io/QRShare/#/docs?page=architecture) — building blocks and technology stack
-- [Development](https://s-celles.github.io/QRShare/#/docs?page=development) — build, test and release
-- [Requirements](https://s-celles.github.io/QRShare/#/docs?page=requirements) — EARS specification
-
-Its Markdown sources are in the [`docs/`](docs/) folder.
-
-## Apps Built on QRShare
-
-[Progressive Web Office](https://github.com/s-celles/progressive-web-office) (office
-suite) and [CAScad](https://github.com/s-celles/CAScad) (computer algebra notebook)
-use QRShare to move their files between devices, even without a network. Any web
-app can do the same: see [Apps Built on QRShare](https://s-celles.github.io/QRShare/#/docs?page=apps).
-
-## Quick Start
+- The full history of the app is kept here: every commit up to the move, and every tag
+  (`v*`, `collab-v*`, `collab-dist-v*`). The tags and the `collab-dist` branch keep
+  resolving, so a dependency on `github:s-celles/QRShare#collab-dist-vX.Y.Z` still
+  installs. New versions are published from
+  [QRSharix/qrsharix.github.io](https://github.com/QRSharix/qrsharix.github.io).
+- No further version is released from this repository; the [changelog](CHANGELOG.md)
+  continues in the new one.
 
 ```bash
 bun install
 bun test
-bun run build
+bun run typecheck
+bun run build                 # the redirect site, in dist/
+bun run serve --root dist     # http://localhost:8080/QRShare/
 ```
-
-See [Development](https://s-celles.github.io/QRShare/#/docs?page=development) for all commands and the release process.
 
 ## Author
 

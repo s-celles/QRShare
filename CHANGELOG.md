@@ -5,7 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+> **QRShare moved to [QRSharix/qrsharix.github.io](https://github.com/QRSharix/qrsharix.github.io);
+> this changelog continues there.** No further version is released from this repository,
+> whose `main` branch now only deploys the redirect from the former address.
+
 ## [Unreleased]
+
+> The items below (apart from the move to QRSharix and the removals) were never
+> released from this repository; they ship from QRSharix/qrsharix.github.io, whose
+> changelog lists them too.
 
 ### Added
 
@@ -26,10 +34,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **QRShare has moved to https://qrsharix.github.io/.** The former address
+  `https://s-celles.github.io/QRShare/` now serves a redirect: every page (also deep and
+  missing paths, through `404.html`) forwards to the same screen at the new address,
+  keeping the query and the `#/…` route (`#/send?…` handoffs and `#/docs?page=…` links
+  included), with `location.replace` so that Back does not return to the old address.
+  The target always stays on `https://qrsharix.github.io` (no open redirect). Copies
+  installed from the old address show a notice in English, French or Arabic instead:
+  reinstall from the new address, then uninstall the old copy; the data stays behind
+  (the device identity cannot be moved), "clear data" would also erase Progressive Web
+  Office and CAScad on the shared origin, and **Save my contacts** downloads the trusted
+  contacts in the app's export format for Manage Contacts → Import. A final service
+  worker replaces the old one: it deletes only QRShare's `qrshare-*` caches, claims and
+  unregisters itself, and never reloads a page (open old-app tabs get their usual
+  update banner). The legacy manifest keeps the install identity, icons and
+  `qrshare_handoff`, and drops the share target, shortcuts and screenshots. See
+  `docs/legacy-redirect.md`
 - The installed app opens each launch (shortcut, shared content, start) in a new window (`launch_handler`), so a transfer running in another window is never replaced; the existing icons declare `purpose: "any"` explicitly, and the service worker also precaches the maskable and shortcut icons
 - The **Ultrasonic** audio profile is quieter: it moved up to 18.5–19.8 kHz (heard by fewer adults), plays 2 tones at a time instead of 4 and at half level, which cuts the audible loudspeaker distortion (simulated: −42 dB instead of −37 dB below the signal). It is slower (about 5 bytes/s instead of 10) and not compatible with the previous version: update both devices
 - `#/send?data=…` (and `text=`): the text is also removed from the address and the current history entry once the transfer chooser has read it, so reloading the chooser afterwards shows *No payload was provided*
 - `dist/` (and GitHub Pages) no longer contains four unused WebAssembly files of `@chainsafe` packages pulled in by Trystero's unused Waku strategy: the build copies `zbar.wasm` from an explicit list instead of every `.wasm` file found in `node_modules`
+
+### Removed
+
+- The app sources, their tests, scripts, vendored runtimes and documentation from this
+  repository's `main` branch, as well as the release and collaboration-package workflows
+  and Dependabot's npm updates; they are kept in the git history and in every tag, and
+  the app continues in QRSharix/qrsharix.github.io
 
 ### Fixed
 

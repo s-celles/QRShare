@@ -1,217 +1,92 @@
 #!/usr/bin/env bun
 /**
- * Production build script for QRShare.
- * Bundles the app, workers, and service worker into dist/, then writes
- * THIRD-PARTY-NOTICES (from the build metafiles) and LICENSE next to them.
+ * Builds the legacy redirect site (deployed at https://s-celles.github.io/QRShare/):
  *
- * Options: `--outdir <dir>` or `QRSHARE_DIST=<dir>` (default dist/);
- * `SOURCE_DATE_EPOCH` fixes the build date (reproducible builds).
+ *   redirect.js           src/redirect/main.ts, classic script, fixed name
+ *   sw.js                 src/redirect/sw.ts, final classic service worker (REQ-MOV-020)
+ *   redirect.css          src/redirect/redirect.css
+ *   index.html, 404.html  index.html template, relative and /QRShare/ URLs (REQ-MOV-002)
+ *   manifest.webmanifest  legacy manifest (REQ-MOV-030..032)
+ *   assets/icon*          the five icons, unchanged bytes
+ *
+ * LICENSE is deliberately not copied: /QRShare/LICENSE then reaches 404.html, which
+ * redirects to the new /LICENSE (REQ-MOV-003). No git command is run.
+ *
+ * Options: `--outdir <dir>` or `QRSHARE_DIST=<dir>` (default dist/). The repository,
+ * its ancestors, the home directory and the source folders are refused.
  */
-import { copyFileSync, cpSync, mkdirSync, existsSync, readFileSync } from "fs";
-import { join, dirname } from "path";
-import {
-  COPIED_COMPONENTS,
-  JS_ENTRY_POINTS,
-  WASM_ASSETS,
-  resolveBuildDate,
-  resolveOutDir,
-} from "./release/build-config";
-import { writeThirdPartyNotices } from "./release/notices";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { homedir } from "os";
+import { join, relative, resolve, sep } from "path";
 
-const ROOT = join(import.meta.dir, "..");
-let DIST: string;
-try {
-  DIST = resolveOutDir(ROOT, process.env, process.argv.slice(2));
-} catch (error) {
-  console.error(`error: ${(error as Error).message}`);
+const ROOT = resolve(import.meta.dir, "..");
+
+const ICONS = ["icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-192.png", "icon-maskable-512.png"] as const;
+const PROTECTED = ["src", "scripts", "tests", "docs", "assets", "node_modules", ".git", ".github"];
+
+function fail(message: string): never {
+  console.error(`error: ${message}`);
   process.exit(1);
 }
-const entries = (paths: readonly string[]) => paths.map((p) => join(ROOT, p));
 
-// Get git commit hash for build metadata
-const gitResult = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: ROOT });
-const buildHash = gitResult.exitCode === 0 ? gitResult.stdout.toString().trim() : "unknown";
-// SOURCE_DATE_EPOCH (set by the release workflow) makes two builds of a commit identical.
-const buildDate = resolveBuildDate(process.env, new Date());
+function resolveOutDir(argv: string[], env: Record<string, string | undefined>): string {
+  const i = argv.indexOf("--outdir");
+  let dir: string | undefined;
+  if (i >= 0) {
+    dir = argv[i + 1];
+    if (!dir || dir.startsWith("--")) fail("--outdir needs a directory");
+  } else {
+    dir = env.QRSHARE_DIST || join(ROOT, "dist");
+  }
+  const out = resolve(ROOT, dir);
+  const isAncestorOrSelfOfRoot = out === ROOT || ROOT.startsWith(out.endsWith(sep) ? out : out + sep);
+  if (isAncestorOrSelfOfRoot || out === resolve(homedir())) {
+    fail(`refusing to clean ${out} (the repository, one of its ancestors or the home directory)`);
+  }
+  for (const name of PROTECTED) {
+    const p = join(ROOT, name);
+    if (out === p || out.startsWith(p + sep)) fail(`refusing to clean ${out} (inside ${name}/)`);
+  }
+  return out;
+}
 
-// Clean dist
-if (existsSync(DIST)) {
-  const rmResult = Bun.spawnSync(["rm", "-rf", DIST]);
-  if (rmResult.exitCode !== 0) {
-    console.error(`Failed to clean ${DIST}`);
-    process.exit(1);
+const DIST = resolveOutDir(process.argv.slice(2), process.env);
+
+async function bundle(entry: string, name: string): Promise<void> {
+  const result = await Bun.build({
+    entrypoints: [join(ROOT, entry)],
+    outdir: DIST,
+    naming: name,
+    target: "browser",
+    format: "iife",
+    minify: true,
+  });
+  const problems = result.logs.filter((log) => log.level === "error" || log.level === "warning");
+  if (!result.success || problems.length > 0) {
+    console.error(problems.map(String).join("\n"));
+    fail(`bundling ${entry} failed or warned`);
   }
 }
-mkdirSync(DIST, { recursive: true });
+
+/** The page template, without its comments, with every {{BASE}} replaced. */
+function renderPage(template: string, base: string): string {
+  return template.replace(/\n?[ \t]*<!--[\s\S]*?-->/g, "").replaceAll("{{BASE}}", base);
+}
+
+rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, "assets"), { recursive: true });
 
-// Metafile inputs of the JS bundles: the npm packages listed in THIRD-PARTY-NOTICES.
-// The metafile itself stays in memory and is never written to dist/.
-const bundledInputs: string[] = [];
-function collectInputs(result: Bun.BuildOutput): void {
-  if (result.metafile) bundledInputs.push(...Object.keys(result.metafile.inputs));
-}
+await bundle("src/redirect/main.ts", "redirect.js");
+await bundle("src/redirect/sw.ts", "sw.js");
+copyFileSync(join(ROOT, "src/redirect/redirect.css"), join(DIST, "redirect.css"));
 
-// 1. Build main app entry
-const mainResult = await Bun.build({
-  entrypoints: entries(JS_ENTRY_POINTS.main),
-  outdir: DIST,
-  minify: true,
-  target: "browser",
-  naming: "[name].[hash].[ext]",
-  metafile: true,
-  define: {
-    __BUILD_HASH__: JSON.stringify(buildHash),
-    __BUILD_DATE__: JSON.stringify(buildDate),
-  },
-});
-if (!mainResult.success) {
-  console.error("Main build failed:", mainResult.logs);
-  process.exit(1);
-}
-collectInputs(mainResult);
+const template = readFileSync(join(ROOT, "index.html"), "utf8");
+writeFileSync(join(DIST, "index.html"), renderPage(template, ""));
+// GitHub Pages serves 404.html at the requested deep path: relative URLs would break.
+writeFileSync(join(DIST, "404.html"), renderPage(template, "/QRShare/"));
 
-// 2. Build workers
-const workerResult = await Bun.build({
-  entrypoints: entries(JS_ENTRY_POINTS.workers),
-  outdir: DIST,
-  minify: true,
-  target: "browser",
-  naming: "[name].[ext]",
-  metafile: true,
-});
-if (!workerResult.success) {
-  console.error("Worker build failed:", workerResult.logs);
-  process.exit(1);
-}
-collectInputs(workerResult);
+copyFileSync(join(ROOT, "manifest.webmanifest"), join(DIST, "manifest.webmanifest"));
+for (const icon of ICONS) copyFileSync(join(ROOT, "assets", icon), join(DIST, "assets", icon));
 
-// 3. Build service worker
-const swResult = await Bun.build({
-  entrypoints: entries(JS_ENTRY_POINTS.sw),
-  outdir: DIST,
-  minify: true,
-  target: "browser",
-  naming: "[name].[ext]",
-  metafile: true,
-  // A different sw.js on every build lets browsers notice a new version.
-  define: {
-    __BUILD_ID__: JSON.stringify(`${buildHash}-${buildDate}`),
-  },
-});
-if (!swResult.success) {
-  console.error("Service Worker build failed:", swResult.logs);
-  process.exit(1);
-}
-collectInputs(swResult);
-
-// 4. Build CSS
-const cssResult = await Bun.build({
-  entrypoints: [join(ROOT, "src/styles.css")],
-  outdir: DIST,
-  minify: true,
-  naming: "[name].[hash].[ext]",
-});
-if (!cssResult.success) {
-  console.error("CSS build failed:", cssResult.logs);
-  process.exit(1);
-}
-
-// 5. Copy static assets
-const staticFiles = [
-  "manifest.webmanifest",
-  "assets/icon.svg",
-  "assets/icon-192.png",
-  "assets/icon-512.png",
-  "assets/icon-maskable-192.png",
-  "assets/icon-maskable-512.png",
-  "assets/QRShare.png",
-];
-
-for (const file of staticFiles) {
-  const src = join(ROOT, file);
-  const dest = join(DIST, file);
-  if (existsSync(src)) {
-    mkdirSync(dirname(dest), { recursive: true });
-    copyFileSync(src, dest);
-  }
-}
-
-// Manifest shortcut icons and store screenshots (generated by scripts/generate-icons.ts
-// and scripts/generate-screenshots.ts).
-for (const dir of ["assets/shortcuts", "assets/screenshots"]) {
-  cpSync(join(ROOT, dir), join(DIST, dir), { recursive: true });
-}
-
-// libcimbar v0.6.7c web encoder/decoder (MPL-2.0, kept as separate files; attributed
-// through COPIED_COMPONENTS in scripts/release/build-config.ts).
-cpSync(join(ROOT, "vendor/libcimbar"), join(DIST, "cimbar"), { recursive: true });
-copyFileSync(join(ROOT, "src/workers/cimbar-send-worker.js"), join(DIST, "cimbar/cimbar-send-worker.js"));
-copyFileSync(join(ROOT, "src/workers/cimbar-receive-worker.js"), join(DIST, "cimbar/cimbar-receive-worker.js"));
-
-// 6. Copy the WebAssembly files that the app loads, from an explicit list (WASM_ASSETS):
-// a glob over node_modules would also pick up unused files of transitive dependencies.
-for (const asset of WASM_ASSETS) {
-  copyFileSync(join(ROOT, "node_modules", asset.pkg, asset.file), join(DIST, asset.dest));
-}
-
-// 7. Generate index.html with hashed asset references
-const mainBundle = mainResult.outputs.find((o) => o.path.endsWith(".js"));
-const cssBundle = cssResult.outputs.find((o) => o.path.endsWith(".css"));
-
-const mainJs = mainBundle ? mainBundle.path.split("/").pop() : "main.js";
-const cssFn = cssBundle ? cssBundle.path.split("/").pop() : "styles.css";
-
-const html = `<!DOCTYPE html>
-<html lang="en" dir="ltr">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#1f5fbf">
-  <meta name="description" content="Air-gapped file transfer via animated QR codes with fountain codes">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="assets/icon-maskable-192.png">
-  <title>QRShare</title>
-  <link rel="stylesheet" href="${cssFn}">
-</head>
-<body>
-  <div id="app"></div>
-  <script type="module" src="${mainJs}"></script>
-</body>
-</html>`;
-
-await Bun.write(join(DIST, "index.html"), html);
-
-// 8. Licences: THIRD-PARTY-NOTICES from the metafiles (fails on a missing licence or an
-// unattributed .wasm file), and QRShare's own LICENSE.
-const { version } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
-try {
-  writeThirdPartyNotices({
-    root: ROOT,
-    dist: DIST,
-    inputs: bundledInputs,
-    copied: COPIED_COMPONENTS,
-    wasmAssets: WASM_ASSETS,
-    version,
-  });
-} catch (error) {
-  console.error(`THIRD-PARTY-NOTICES failed: ${(error as Error).message}`);
-  process.exit(1);
-}
-copyFileSync(join(ROOT, "LICENSE"), join(DIST, "LICENSE"));
-
-// Summary
-const outputs = [
-  ...mainResult.outputs,
-  ...workerResult.outputs,
-  ...swResult.outputs,
-  ...cssResult.outputs,
-];
-let totalSize = 0;
-for (const output of outputs) {
-  totalSize += output.size;
-}
-
-console.log(`Build complete: ${outputs.length} files, ${(totalSize / 1024).toFixed(0)} KB total`);
-console.log(`Output: ${DIST}`);
+if (!existsSync(join(DIST, "redirect.js")) || !existsSync(join(DIST, "sw.js"))) fail("bundles missing");
+console.log(`Redirect site built: ${relative(process.cwd(), DIST) || "."}`);

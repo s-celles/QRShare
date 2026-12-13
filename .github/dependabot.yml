@@ -9,6 +9,9 @@
 # major: a bot updates the version string, never the configuration the new
 # major expects.
 
+# The npm block was removed with the app sources (the app moved to
+# QRSharix/qrsharix.github.io); the redirect site has no runtime dependency.
+
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -20,18 +23,3 @@ updates:
       prefix: "chore(ci)"
     labels:
       - dependencies
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(ci)"
-    labels:
-      - dependencies
-    ignore:
-      # trystero 0.25 split the strategies into @trystero-p2p/* packages and
-      # changed the Room API (actions are objects, peer events are
-      # properties): it needs a code migration, not a version bump.
-      - dependency-name: trystero
-        versions: [">=0.23.0"]

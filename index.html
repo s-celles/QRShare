@@ -2,17 +2,26 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1f5fbf">
-  <meta name="description" content="Air-gapped file transfer via animated QR codes with fountain codes">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="assets/icon-maskable-192.png">
-  <title>QRShare</title>
-  <link rel="stylesheet" href="src/styles.css">
+  <title>QRShare has moved</title>
+  <link rel="canonical" href="https://qrsharix.github.io/">
+  <link rel="manifest" href="{{BASE}}manifest.webmanifest">
+  <link rel="icon" href="{{BASE}}assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{BASE}}assets/icon-maskable-192.png">
+  <link rel="stylesheet" href="{{BASE}}redirect.css">
+  <noscript><meta http-equiv="refresh" content="0; url=https://qrsharix.github.io/"></noscript>
+  <script src="{{BASE}}redirect.js" defer></script>
 </head>
 <body>
-  <div id="app"></div>
-  <script type="module" src="src/main.tsx"></script>
+  <!-- Template of the legacy redirect site, rendered by scripts/build.ts as
+       dist/index.html (relative URLs) and dist/404.html (/QRShare/ URLs). -->
+  <main id="moved">
+    <img class="logo" src="{{BASE}}assets/icon.svg" alt="" width="64" height="64">
+    <h1>QRShare has moved</h1>
+    <p>QRShare now lives at <a href="https://qrsharix.github.io/">https://qrsharix.github.io/</a></p>
+  </main>
+  <section id="notice" class="notice" aria-live="polite" hidden></section>
 </body>
 </html>

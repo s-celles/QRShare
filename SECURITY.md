@@ -1,44 +1,18 @@
 # Security Policy
 
-## Supported Versions
+QRShare has moved to [QRSharix/qrsharix.github.io](https://github.com/QRSharix/qrsharix.github.io),
+served at https://qrsharix.github.io/. Please report vulnerabilities in QRShare there, as
+described in its [security policy](https://github.com/QRSharix/qrsharix.github.io/security/policy)
+(GitHub Security Advisories, preferred, or the email listed on the maintainer's
+[GitHub profile](https://github.com/s-celles)).
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.x.x   | :white_check_mark: |
+This repository only deploys the redirect from the former address
+(`https://s-celles.github.io/QRShare/`, see [docs/legacy-redirect.md](docs/legacy-redirect.md)).
+A vulnerability in the redirect itself (for example an open redirect) can be reported
+through this repository's [Security Advisories](https://github.com/s-celles/QRShare/security/advisories)
+or to the same email.
 
-## Security Model
-
-QRShare is designed as a **client-only** application with no server-side processing:
-
-- **QR Mode**: Fully air-gapped — data travels exclusively via optical screen-to-camera channel. No network requests are made.
-- **WebRTC Mode**: Peer-to-peer DataChannel with DTLS encryption. Signaling is handled via decentralized Nostr relays (Trystero) for peer discovery, not for data relay. Session descriptions are encrypted using the Room ID as a password.
-- **No persistent storage**: QRShare does not store files, credentials, or personal data on any server or in browser storage.
-- **Integrity verification**: All transfers are verified via SHA-256 checksums.
-
-## Reporting a Vulnerability
-
-If you discover a security vulnerability, please report it responsibly:
-
-1. **GitHub Security Advisories** (preferred):
-   Navigate to the [Security Advisories](https://github.com/s-celles/QRShare/security/advisories) page and create a new draft advisory.
-
-2. **Email**:
-   Contact the maintainer directly via the email listed on their [GitHub profile](https://github.com/s-celles).
-
-### What to expect
-
-- Acknowledgement within **48 hours**
-- Status update within **7 days**
-- Fix timeline depends on severity:
-  - **Critical**: Patch within 72 hours
-  - **High**: Patch within 1 week
-  - **Medium/Low**: Addressed in next release
-
-### What to include
-
-- Description of the vulnerability
-- Steps to reproduce
-- Potential impact
-- Suggested fix (if any)
+Older versions of QRShare (0.6.0 and earlier, released from this repository) are no
+longer supported: please use the current app at the new address.
 
 **Please do not open public issues for security vulnerabilities.**

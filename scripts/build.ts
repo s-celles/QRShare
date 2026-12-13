@@ -1,38 +1,65 @@
 #!/usr/bin/env bun
 /**
  * Production build script for QRShare.
- * Bundles the app, workers, and service worker into dist/.
+ * Bundles the app, workers, and service worker into dist/, then writes
+ * THIRD-PARTY-NOTICES (from the build metafiles) and LICENSE next to them.
+ *
+ * Options: `--outdir <dir>` or `QRSHARE_DIST=<dir>` (default dist/);
+ * `SOURCE_DATE_EPOCH` fixes the build date (reproducible builds).
  */
-import { copyFileSync, cpSync, mkdirSync, existsSync } from "fs";
+import { copyFileSync, cpSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { join, dirname } from "path";
-import { Glob } from "bun";
+import {
+  COPIED_COMPONENTS,
+  JS_ENTRY_POINTS,
+  WASM_ASSETS,
+  resolveBuildDate,
+  resolveOutDir,
+} from "./release/build-config";
+import { writeThirdPartyNotices } from "./release/notices";
 
 const ROOT = join(import.meta.dir, "..");
-const DIST = join(ROOT, "dist");
+let DIST: string;
+try {
+  DIST = resolveOutDir(ROOT, process.env, process.argv.slice(2));
+} catch (error) {
+  console.error(`error: ${(error as Error).message}`);
+  process.exit(1);
+}
+const entries = (paths: readonly string[]) => paths.map((p) => join(ROOT, p));
 
 // Get git commit hash for build metadata
 const gitResult = Bun.spawnSync(["git", "rev-parse", "--short", "HEAD"], { cwd: ROOT });
 const buildHash = gitResult.exitCode === 0 ? gitResult.stdout.toString().trim() : "unknown";
-const buildDate = new Date().toISOString();
+// SOURCE_DATE_EPOCH (set by the release workflow) makes two builds of a commit identical.
+const buildDate = resolveBuildDate(process.env, new Date());
 
 // Clean dist
 if (existsSync(DIST)) {
   const rmResult = Bun.spawnSync(["rm", "-rf", DIST]);
   if (rmResult.exitCode !== 0) {
-    console.error("Failed to clean dist/");
+    console.error(`Failed to clean ${DIST}`);
     process.exit(1);
   }
 }
 mkdirSync(DIST, { recursive: true });
 mkdirSync(join(DIST, "assets"), { recursive: true });
 
+// Metafile inputs of the JS bundles: the npm packages listed in THIRD-PARTY-NOTICES.
+// The metafile itself stays in memory and is never written to dist/.
+const bundledInputs: string[] = [];
+function collectInputs(result: Bun.BuildOutput): void {
+  if (result.metafile) bundledInputs.push(...Object.keys(result.metafile.inputs));
+}
+
 // 1. Build main app entry
 const mainResult = await Bun.build({
-  entrypoints: [join(ROOT, "src/main.tsx")],
+  entrypoints: entries(JS_ENTRY_POINTS.main),
   outdir: DIST,
   minify: true,
   target: "browser",
   naming: "[name].[hash].[ext]",
+  metafile: true,
   define: {
     __BUILD_HASH__: JSON.stringify(buildHash),
     __BUILD_DATE__: JSON.stringify(buildDate),
@@ -42,30 +69,31 @@ if (!mainResult.success) {
   console.error("Main build failed:", mainResult.logs);
   process.exit(1);
 }
+collectInputs(mainResult);
 
 // 2. Build workers
 const workerResult = await Bun.build({
-  entrypoints: [
-    join(ROOT, "src/workers/encode-worker.ts"),
-    join(ROOT, "src/workers/decode-worker.ts"),
-  ],
+  entrypoints: entries(JS_ENTRY_POINTS.workers),
   outdir: DIST,
   minify: true,
   target: "browser",
   naming: "[name].[ext]",
+  metafile: true,
 });
 if (!workerResult.success) {
   console.error("Worker build failed:", workerResult.logs);
   process.exit(1);
 }
+collectInputs(workerResult);
 
 // 3. Build service worker
 const swResult = await Bun.build({
-  entrypoints: [join(ROOT, "src/sw.ts")],
+  entrypoints: entries(JS_ENTRY_POINTS.sw),
   outdir: DIST,
   minify: true,
   target: "browser",
   naming: "[name].[ext]",
+  metafile: true,
   // A different sw.js on every build lets browsers notice a new version.
   define: {
     __BUILD_ID__: JSON.stringify(`${buildHash}-${buildDate}`),
@@ -75,6 +103,7 @@ if (!swResult.success) {
   console.error("Service Worker build failed:", swResult.logs);
   process.exit(1);
 }
+collectInputs(swResult);
 
 // 4. Build CSS
 const cssResult = await Bun.build({
@@ -114,18 +143,16 @@ for (const dir of ["assets/shortcuts", "assets/screenshots"]) {
   cpSync(join(ROOT, dir), join(DIST, dir), { recursive: true });
 }
 
-// libcimbar v0.6.7c web encoder/decoder (MPL-2.0, kept as separate files).
+// libcimbar v0.6.7c web encoder/decoder (MPL-2.0, kept as separate files; attributed
+// through COPIED_COMPONENTS in scripts/release/build-config.ts).
 cpSync(join(ROOT, "vendor/libcimbar"), join(DIST, "cimbar"), { recursive: true });
 copyFileSync(join(ROOT, "src/workers/cimbar-send-worker.js"), join(DIST, "cimbar/cimbar-send-worker.js"));
 copyFileSync(join(ROOT, "src/workers/cimbar-receive-worker.js"), join(DIST, "cimbar/cimbar-receive-worker.js"));
 
-// 6. Copy WASM files from node_modules
-const wasmGlob = new Glob("**/*.wasm");
-const nodeModulesPath = join(ROOT, "node_modules");
-for await (const path of wasmGlob.scan(nodeModulesPath)) {
-  const src = join(nodeModulesPath, path);
-  const filename = path.split("/").pop()!;
-  copyFileSync(src, join(DIST, filename));
+// 6. Copy the WebAssembly files that the app loads, from an explicit list (WASM_ASSETS):
+// a glob over node_modules would also pick up unused files of transitive dependencies.
+for (const asset of WASM_ASSETS) {
+  copyFileSync(join(ROOT, "node_modules", asset.pkg, asset.file), join(DIST, asset.dest));
 }
 
 // 7. Generate index.html with hashed asset references
@@ -155,6 +182,24 @@ const html = `<!DOCTYPE html>
 </html>`;
 
 await Bun.write(join(DIST, "index.html"), html);
+
+// 8. Licences: THIRD-PARTY-NOTICES from the metafiles (fails on a missing licence or an
+// unattributed .wasm file), and QRShare's own LICENSE.
+const { version } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
+try {
+  writeThirdPartyNotices({
+    root: ROOT,
+    dist: DIST,
+    inputs: bundledInputs,
+    copied: COPIED_COMPONENTS,
+    wasmAssets: WASM_ASSETS,
+    version,
+  });
+} catch (error) {
+  console.error(`THIRD-PARTY-NOTICES failed: ${(error as Error).message}`);
+  process.exit(1);
+}
+copyFileSync(join(ROOT, "LICENSE"), join(DIST, "LICENSE"));
 
 // Summary
 const outputs = [

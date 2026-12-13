@@ -22,6 +22,8 @@ const copyRoomIdFeedback = signal(false);
 interface ReceivedFile {
   meta: TransferMetadata;
   url: string;
+  /** Kept with its object URL: a strict CSP blocks fetch() on blob: URLs (REQ-REL-034). */
+  blob: Blob;
   verified: boolean;
 }
 
@@ -32,6 +34,8 @@ const roomId = signal("");
 const progress = signal<TransferProgress | null>(null);
 const metadata = signal<TransferMetadata | null>(null);
 const downloadUrl = signal<string | null>(null);
+/** The received file behind downloadUrl, read directly instead of fetching the blob: URL. */
+const downloadBlob = signal<Blob | null>(null);
 const verified = signal(false);
 const error = signal<string | null>(null);
 const isWaiting = signal(false);
@@ -67,6 +71,7 @@ export function WebRTCReceiverView() {
     progress.value = null;
     metadata.value = null;
     downloadUrl.value = null;
+    downloadBlob.value = null;
     error.value = null;
     isWaiting.value = false;
     isComplete.value = false;
@@ -113,6 +118,7 @@ export function WebRTCReceiverView() {
         } catch {
           // Fallback to file download
           const blob = new Blob([data as BlobPart]);
+          downloadBlob.value = blob;
           downloadUrl.value = URL.createObjectURL(blob);
           isReceivedText.value = false;
         }
@@ -123,12 +129,13 @@ export function WebRTCReceiverView() {
         const blob = new Blob([data as BlobPart]);
         receivedFiles.value = [
           ...receivedFiles.value,
-          { meta, url: URL.createObjectURL(blob), verified: isVerified },
+          { meta, url: URL.createObjectURL(blob), blob, verified: isVerified },
         ];
       } else {
         // Single file
         verified.value = isVerified;
         const blob = new Blob([data as BlobPart]);
+        downloadBlob.value = blob;
         downloadUrl.value = URL.createObjectURL(blob);
         isComplete.value = true;
         isWaiting.value = false;
@@ -396,7 +403,7 @@ export function WebRTCReceiverView() {
                     <span class="not-verified"> {t("common.hashMismatch")}</span>
                   )}
                 </div>
-                <FilePreview url={f.url} filename={f.meta.filename} mimeType={f.meta.mimeType} />
+                <FilePreview url={f.url} blob={f.blob} filename={f.meta.filename} mimeType={f.meta.mimeType} />
                 <a href={f.url} download={f.meta.filename} class="download-btn">
                   {t("common.download")}
                 </a>
@@ -452,9 +459,9 @@ export function WebRTCReceiverView() {
                   <code>{metadata.value.sha256.slice(0, 16)}...</code>
                 </p>
               </div>
-              <FilePreview url={downloadUrl.value!} filename={metadata.value.filename} mimeType={metadata.value.mimeType} />
-              {downloadUrl.value && (
+              {downloadUrl.value && downloadBlob.value && (
                 <>
+                  <FilePreview url={downloadUrl.value} blob={downloadBlob.value} filename={metadata.value.filename} mimeType={metadata.value.mimeType} />
                   <a
                     href={downloadUrl.value}
                     download={metadata.value.filename}
@@ -462,14 +469,14 @@ export function WebRTCReceiverView() {
                   >
                     {t("webrtcReceiver.downloadFile", { filename: metadata.value.filename })}
                   </a>
-                  <OpenInAppButton url={downloadUrl.value} filename={metadata.value.filename} mimeType={metadata.value.mimeType} />
+                  <OpenInAppButton blob={downloadBlob.value} filename={metadata.value.filename} mimeType={metadata.value.mimeType} />
                   {shareService.isShareSupported() && (
                     <button
                       class="start-btn"
                       style={{ marginTop: "0.5rem" }}
                       onClick={async () => {
-                        const response = await fetch(downloadUrl.value!);
-                        const blob = await response.blob();
+                        const blob = downloadBlob.value;
+                        if (!blob) return;
                         const file = new File([blob], metadata.value!.filename, { type: blob.type });
                         const result = await shareService.shareFile(file);
                         if (result.kind === "unsupported") error.value = t("share.unsupported");

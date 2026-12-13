@@ -4,6 +4,7 @@ import { pendingFile, pendingText, TEXT_FILENAME, TEXT_MIME_TYPE } from "../shar
 import { t } from "../i18n";
 import { SpeedGraph } from "./SpeedGraph";
 import { ReceivedResultView, type ReceivedPayload } from "./ReceivedResultView";
+import { assetUrl } from "@/asset-url";
 
 type CimbarMode = 68 | 67 | 66;
 
@@ -28,7 +29,7 @@ function formatBytes(value: number): string {
   return `${Math.round(value)} B`;
 }
 
-const workerUrl = (name: string) => new URL(`cimbar/${name}`, window.location.href).toString();
+const workerUrl = (name: string) => assetUrl(`cimbar/${name}`);
 
 function preparedContent(): File | null {
   const pending = pendingFile.value;

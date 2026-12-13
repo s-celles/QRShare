@@ -16,5 +16,6 @@ header.
 
 - [Architecture](en-architecture.md) — building blocks and technology stack
 - [Development](en-development.md) — commands, documentation pages, releasing
+- [Self-hosting and Embedding](en-self-hosting.md) — release archives, verification, strict CSP, licences and origin isolation for integrators
 - [Offline sync protocol](collab-sync-protocol.md) — signed frames for the `@scelles/collab` offline sync
 - [Requirements](requirements.md) — EARS specification, with priorities and versions

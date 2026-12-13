@@ -21,9 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Same Bun as the release workflow: "packageManager" in package.json.
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: package.json
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -36,6 +37,11 @@ jobs:
 
       - name: Build
         run: bun run build
+
+      # Headless Chrome (preinstalled on ubuntu-latest) under the strict offline CSP,
+      # from a sub-path; fails on any violation (REQ-REL-035, REQ-REL-041).
+      - name: Strict-CSP smoke test
+        run: bun run csp-smoke
 
       - name: Upload artifact
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'

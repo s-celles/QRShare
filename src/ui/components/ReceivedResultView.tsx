@@ -109,9 +109,9 @@ export function ReceivedResultView({
         <TextResultView text={text} filename={payload.filename} />
       ) : (
         <div class="share-actions">
-          <FilePreview url={url} filename={payload.filename} />
+          <FilePreview url={url} blob={file} filename={payload.filename} />
           <a class="download-btn" href={url} download={payload.filename}>{t("common.download")}</a>
-          <OpenInAppButton url={url} filename={payload.filename} mimeType={file.type} />
+          <OpenInAppButton blob={file} filename={payload.filename} mimeType={file.type} />
           {shareService.isShareSupported() && (
             <button class="start-btn share-action" onClick={async () => {
               const outcome = await shareService.shareFile(file);

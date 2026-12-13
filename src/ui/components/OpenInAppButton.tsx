@@ -7,14 +7,14 @@ import { t } from "../i18n";
  * receive screen with a `return` URL (REQ-HANDOFF-004). The file is only
  * delivered after the user clicks, and only to the return URL's origin.
  */
-export function OpenInAppButton({ url, filename, mimeType }: { url: string; filename: string; mimeType?: string }) {
+export function OpenInAppButton({ blob, filename, mimeType }: { blob: Blob; filename: string; mimeType?: string }) {
   const target = getReturnUrl();
   const [status, setStatus] = useState<string | null>(null);
   if (!target) return null;
   const host = target.host;
 
   const open = async () => {
-    const blob = await (await fetch(url)).blob();
+    // The Blob itself, not fetch() on its object URL, which a strict CSP blocks (REQ-REL-034).
     const file = new File([blob], filename, { type: mimeType || blob.type });
     setStatus(t("handoff.sending", { host }));
     // Version 2: back to the application's own window, when it asked for it and is still open.

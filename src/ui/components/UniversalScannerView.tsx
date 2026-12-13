@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { navigate } from "../router";
 import { t } from "../i18n";
 import { parseFrame } from "@/protocol/frame";
+import { assetUrl } from "@/asset-url";
 
 type Detection = "static" | "qr-fountain" | "cimbar";
 
@@ -41,7 +42,7 @@ export function UniversalScannerView() {
         video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
       });
       streamRef.current = stream;
-      const cimbar = new Worker(new URL("cimbar/cimbar-receive-worker.js", window.location.href));
+      const cimbar = new Worker(assetUrl("cimbar/cimbar-receive-worker.js"));
       cimbarRef.current = cimbar;
       cimbar.onerror = (event) => setStatus(event.message || t("universal.workerError"));
       cimbar.onmessage = (event) => {

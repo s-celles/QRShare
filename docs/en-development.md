@@ -18,8 +18,11 @@ bun test
 # Type check
 bun run typecheck
 
-# Production build (dist/)
+# Production build (dist/, with LICENSE and THIRD-PARTY-NOTICES)
 bun run build
+
+# Check dist/ under the strict Content Security Policy in headless Chrome
+bun run csp-smoke
 
 # Serve dist/ locally
 bun run serve
@@ -104,18 +107,72 @@ Cite IDs in code comments and test names; `tests/requirements.test.ts` checks th
 each cited ID is defined, that IDs are unique and that every requirement follows
 an EARS pattern. When behaviour changes, update the requirement in the same commit.
 
+## Third-party Notices
+
+`bun run build` writes `dist/THIRD-PARTY-NOTICES` and copies `LICENSE` next to it
+(`scripts/release/notices.ts`). The list of npm packages comes from the Bun build
+metafiles of the main bundle, the workers and the service worker, so it holds exactly
+what the bundles contain, transitive packages included; the files copied as-is
+(`zbar.wasm`, the libcimbar runtime under `cimbar/`) are declared in
+`scripts/release/build-config.ts` next to the code that copies them. Each entry gives
+the name, version, SPDX licence, repository and full licence text.
+
+Licence texts come from each package's `LICENSE`, `LICENCE` or `COPYING` file. When a
+package ships none, or embeds other code in a prebuilt file, the text comes from a
+tracked override in `vendor/licenses/`, keyed by `name@version` and naming its
+upstream source:
+
+- `<name>.txt` — a header (`Package: name@version`, `License:`, `Source:`), a line
+  holding only `---`, then the text (`wirehair-wasm`, `seedrandom`);
+- `<name>-embedded.json` — the components embedded in a package's prebuilt bundle
+  (`mqtt`: `ieee754`, `safe-buffer`, `regenerator-runtime`);
+- `libcimbar-third-party.txt` — the libraries statically linked into the libcimbar
+  WebAssembly runtime.
+
+The build **fails** when a bundled package has neither a licence file nor an
+override, when an override is for another version than the installed one ("override
+for X is stale": review the attribution after a dependency upgrade), or when a
+`.wasm` file in `dist/` is not covered by an entry. WebAssembly files are copied from
+an explicit list (`WASM_ASSETS`), not from a glob over `node_modules`.
+
+Set `SOURCE_DATE_EPOCH` (seconds) to fix the build date: two builds of the same commit
+with the same dependencies and Bun version then give identical files. `--outdir <dir>`
+or `QRSHARE_DIST=<dir>` builds elsewhere than `dist/`. The build empties that
+directory first, so it refuses `/`, the home directory, the repository and their
+ancestors, and, inside the repository, anything but `dist/` or `dist-<name>/` (both
+ignored by git); a directory outside the repository, such as a temporary one, is fine.
+
+## Strict-CSP Smoke Test
+
+`bun run csp-smoke` serves a copy of `dist/` from a sub-path with the strict offline
+policy of [Self-hosting and Embedding](en-self-hosting.md#content-security-policy-and-headers)
+and drives it in headless Chrome or Chromium through a probe script added to the copy
+only (`scripts/release/csp-probe.tsx`): every top-level route (network views opened,
+never joined), QR creation and sending, scanning with a fake camera and both CIMBAR
+workers, in the shipped bundle. The file previews are exercised by rendering the
+`FilePreview` component compiled from `src/` into the probe, not the shipped copy of
+it. Any violation, error or unhandled rejection fails the run, except a single
+`script-src-elem` violation for the Mermaid CDN script on `#/guide` (matched exactly). It runs in CI after the build and in the release workflow. Locally it
+is skipped when no browser is found; point `CHROME_BIN` at one if needed (the
+Playwright cache filled by `bunx playwright install chromium` also works). `bun test`
+additionally checks `dist/` and `src/` statically (`tests/release/csp-static.test.ts`).
+
 ## Releasing a New Version
 
-1. **Bump the version** in `package.json` and `src/version.ts`
+1. **Bump the version** in `package.json` and `src/version.ts` (a test checks that
+   they match)
 2. **Update `CHANGELOG.md`**: move entries from `[Unreleased]` into a new `[X.Y.Z] - YYYY-MM-DD` section, and replace *Unreleased* by `X.Y.Z` in the **Since** column of `docs/requirements.md`
 3. **Run checks**:
    ```bash
+   bun run typecheck
    bun test
    bun run build
+   bun run csp-smoke
+   bun run scripts/release/check-version.ts vX.Y.Z
    ```
 4. **Commit** the version bump:
    ```bash
-   git add package.json src/version.ts CHANGELOG.md
+   git add package.json src/version.ts CHANGELOG.md docs/requirements.md
    git commit -m "chore(release): X.Y.Z"
    ```
 5. **Tag** the release:
@@ -126,10 +183,20 @@ an EARS pattern. When behaviour changes, update the requirement in the same comm
    ```bash
    git push && git push --tags
    ```
-7. **(Optional) Create a GitHub Release** from the tag:
+7. **The release workflow publishes the assets.** Pushing the tag runs
+   `.github/workflows/release.yml`. It checks that the tag matches `package.json`,
+   `APP_VERSION` and a dated CHANGELOG heading, then type-checks, tests, builds with
+   `SOURCE_DATE_EPOCH` set to the commit time, runs the CSP smoke test, and creates
+   (or updates) the GitHub Release of the tag with `qrshare-dist-X.Y.Z.zip`,
+   `qrshare-dist-X.Y.Z.tar.gz` and `SHA256SUMS`, using the CHANGELOG section as the
+   notes. Publishing is its last step: if anything fails, the release is not touched.
+   Only `vX.Y.Z` tags are published (no pre-release tags). To try the archives
+   locally:
    ```bash
-   gh release create vX.Y.Z --title "vX.Y.Z" --notes-from-tag
+   SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) bun run build
+   bun run scripts/release/archive.ts X.Y.Z dist out
+   (cd out && sha256sum -c SHA256SUMS)
    ```
 
-Pushing to `main` runs the CI workflow, which tests, builds and deploys the app to
-GitHub Pages.
+Pushing to `main` runs the CI workflow, which tests, builds, runs the CSP smoke test
+and deploys the app to GitHub Pages; the release workflow never deploys.

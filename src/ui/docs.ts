@@ -11,6 +11,7 @@ import collaborationEn from "../../docs/en-collaborative-editing.md" with { type
 import appsEn from "../../docs/en-apps.md" with { type: "text" };
 import architectureEn from "../../docs/en-architecture.md" with { type: "text" };
 import developmentEn from "../../docs/en-development.md" with { type: "text" };
+import selfHostingEn from "../../docs/en-self-hosting.md" with { type: "text" };
 import collabSyncEn from "../../docs/collab-sync-protocol.md" with { type: "text" };
 import requirementsEn from "../../docs/requirements.md" with { type: "text" };
 
@@ -66,6 +67,12 @@ export const DOC_PAGES: readonly DocPage[] = [
     group: "developing",
     files: { en: "en-development.md" },
     content: { en: developmentEn },
+  },
+  {
+    slug: "self-hosting",
+    group: "developing",
+    files: { en: "en-self-hosting.md" },
+    content: { en: selfHostingEn },
   },
   {
     slug: "collab-sync",
